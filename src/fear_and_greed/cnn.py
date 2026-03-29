@@ -50,7 +50,7 @@ class Fetcher:
         return r.json()
 
 
-def get(fetcher: Fetcher = None) -> FearGreedIndex:
+def get(fetcher: typing.Optional[Fetcher] = None) -> FearGreedIndex:
     """Returns CNN's Fear & Greed Index."""
 
     if fetcher is None:
@@ -58,7 +58,55 @@ def get(fetcher: Fetcher = None) -> FearGreedIndex:
 
     response = fetcher()["fear_and_greed"]
     return FearGreedIndex(
-        value=response["score"],
+        value=float(response["score"]),
         description=response["rating"],
         last_update=datetime.datetime.fromisoformat(response["timestamp"]),
     )
+
+
+def historical(
+    fetcher: typing.Optional[Fetcher] = None,
+    start_date: typing.Optional[datetime.datetime] = None,
+    end_date: typing.Optional[datetime.datetime] = None,
+) -> typing.List[FearGreedIndex]:
+    """Returns CNN's Fear & Greed Index historical data."""
+    global URL
+
+    if fetcher is None:
+        fetcher = Fetcher()
+
+    fear_greed_historical = []
+
+    URL = URL.split("/graphdata")[0] + "/graphdata"
+    if start_date is not None:
+        URL = URL + "/" + start_date.strftime("%Y-%m-%d")
+
+    response = fetcher().get("fear_and_greed_historical", {})
+
+    if "data" not in response:
+        raise ValueError("No historical data found")
+
+    historical_data = response["data"]
+    for data in historical_data:
+        if (
+            end_date is not None
+            and datetime.datetime.fromtimestamp(
+                data["x"] / 1000, tz=datetime.timezone.utc
+            )
+            > end_date
+        ):
+            continue
+
+        fear_greed_historical.append(
+            FearGreedIndex(
+                value=float(data["y"]),
+                description=data["rating"],
+                last_update=datetime.datetime.fromtimestamp(
+                    data["x"] / 1000, tz=datetime.timezone.utc
+                ),
+            )
+        )
+
+    fear_greed_historical.sort(key=lambda x: x.last_update)
+
+    return fear_greed_historical
